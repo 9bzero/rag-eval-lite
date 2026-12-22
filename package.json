@@ -1,7 +1,7 @@
 {
   "name": "rag-eval-lite",
   "version": "0.1.0",
-  "description": "Zero-dependency local RAG retrieval evaluation: precision/recall/F1/hit-rate@k, MRR, MAP and nDCG, chunk-overlap stats, and an Arabic-aware BM25 baseline. No embeddings API, no network.",
+  "description": "Zero-dependency local RAG evaluation: precision/recall/F1/hit-rate@k, MRR, MAP and nDCG, chunk-overlap stats, citation/groundedness scoring, and an Arabic-aware BM25 baseline. No embeddings API, no network.",
   "type": "module",
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
@@ -40,6 +40,7 @@
     "retrieval",
     "evaluation",
     "bm25",
+    "groundedness",
     "arabic",
     "ndcg",
     "mrr",

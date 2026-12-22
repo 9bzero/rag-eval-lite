@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { evaluateRetrieval, chunkText, chunkStats, buildIndex, search, normalizeArabic, tokenize } from '../src/index.js';
+import { evaluateRetrieval, chunkText, chunkStats, buildIndex, search, normalizeArabic, tokenize, scoreGroundedness, evaluateGroundedness } from '../src/index.js';
 
 const load = f => JSON.parse(readFileSync(new URL(`../examples/${f}`, import.meta.url), 'utf8'));
 
@@ -91,4 +91,71 @@ test('chunking: overlap, coverage, validation, sentence-aware breaks', () => {
   assert.ok(sentences[0].text.endsWith('.'));
   const chars = chunkText('abcdefghij', { size: 4, overlap: 1, unit: 'chars' });
   assert.deepEqual(chars.map(c => c.text), ['abcd', 'defg', 'ghij']);
+});
+
+const SOURCES = [
+  { id: 'coffee', text: 'تحضر القهوة المختصة بماء حرارته 92 درجة مئوية، وتسكب على دفعات بطيئة.' },
+  { id: 'tea', text: 'الشاي الأخضر غني بمضادات الأكسدة ويشرب عادة دون سكر.' },
+];
+
+test('groundedness: supported, unsupported, and miscited claims', () => {
+  const r = scoreGroundedness(
+    'تحضر القهوة المختصة بماء حرارته 92 درجة [coffee]. ' +
+    'الشاي الأخضر غني بمضادات الأكسدة [tea]. ' +
+    'القهوة تعالج الصداع فورا [coffee]. ' +
+    'معلومة بلا مصدر حقيقي [ghost].',
+    SOURCES);
+  assert.equal(r.claims, 4);
+  assert.equal(r.supportedClaims, 2);
+  assert.equal(r.groundedness, 0.5);
+  assert.equal(r.citationCoverage, 0.75);   // ghost is not a real source
+  assert.equal(r.citationPrecision, 0.75);
+  assert.deepEqual(r.invalidCitations, ['ghost']);
+  assert.equal(r.unsupported.length, 2);
+  assert.equal(r.perClaim[0].bestSourceId, 'coffee');
+  assert.equal(r.perClaim[0].support, 1);
+});
+
+test('groundedness: a wrong number is unsupported however many words match', () => {
+  // Arabic-Indic digits fold: ٩٢ in the answer matches 92 in the source.
+  const ok = scoreGroundedness('تحضر القهوة المختصة بماء حرارته ٩٢ درجة مئوية [coffee].', SOURCES);
+  assert.equal(ok.groundedness, 1);
+  const wrong = scoreGroundedness('تحضر القهوة المختصة بماء حرارته 85 درجة مئوية [coffee].', SOURCES);
+  assert.equal(wrong.groundedness, 0);
+  assert.deepEqual(wrong.perClaim[0].missingNumbers, ['85']);
+  assert.ok(wrong.perClaim[0].support >= 0.5); // words matched; the number did not
+});
+
+test('groundedness: citing the wrong source does not count as support', () => {
+  // The fact is in tea, but the claim cites coffee.
+  const r = scoreGroundedness('الشاي الأخضر غني بمضادات الأكسدة [coffee].', SOURCES);
+  assert.equal(r.groundedness, 0);
+  assert.equal(r.perClaim[0].bestSourceId, 'coffee');
+  // Uncited, the same claim is supported by whichever source states it…
+  const uncited = scoreGroundedness('الشاي الأخضر غني بمضادات الأكسدة.', SOURCES);
+  assert.equal(uncited.groundedness, 1);
+  assert.equal(uncited.citationCoverage, 0);
+  assert.equal(uncited.citationPrecision, null); // no citations at all
+  // …unless citations are required.
+  const strict = scoreGroundedness('الشاي الأخضر غني بمضادات الأكسدة.', SOURCES,
+    { requireCitations: true });
+  assert.equal(strict.groundedness, 0);
+});
+
+test('groundedness: empty answer, map sources, threshold validation, batch means', () => {
+  const empty = scoreGroundedness('', SOURCES);
+  assert.equal(empty.claims, 0);
+  assert.equal(empty.groundedness, null);
+  const map = scoreGroundedness('الشاي الأخضر غني بمضادات الأكسدة [tea].',
+    { tea: SOURCES[1].text });
+  assert.equal(map.groundedness, 1);
+  assert.throws(() => scoreGroundedness('x', SOURCES, { threshold: 2 }), RangeError);
+  const batch = evaluateGroundedness([
+    { id: 'a', answer: 'الشاي الأخضر غني بمضادات الأكسدة [tea].', sources: SOURCES },
+    { id: 'b', answer: 'القهوة تعالج الصداع فورا [coffee].', sources: SOURCES },
+  ]);
+  assert.equal(batch.cases, 2);
+  assert.equal(batch.mean.groundedness, 0.5);
+  assert.equal(batch.mean.citationPrecision, 1);
+  assert.equal(batch.perCase.a.groundedness, 1);
 });

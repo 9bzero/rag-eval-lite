@@ -10,3 +10,12 @@
 ### Added
 
 - Community and package metadata: contribution and security guides, issue and pull-request templates, README badges, related-tool links, and npm-ready repository metadata.
+- Citation/groundedness scoring: `scoreGroundedness(answer, sources)` splits a
+  generated answer into claims and checks each against the sources it cites
+  (`[doc-id]` markers), with Arabic-folded content-token overlap, a strict
+  numbers-must-match rule, `citationCoverage`/`citationPrecision`,
+  unsupported-claim and invalid-citation reporting, and a
+  `requireCitations` mode. `evaluateGroundedness(cases)` batches it with
+  means; CLI `ground --file answer.json` (single case or array) and
+  `examples/answer.json` included. Lexical and deterministic — no judge
+  model, no network.

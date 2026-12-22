@@ -20,3 +20,49 @@ export interface EvalResult {
 }
 export declare function evaluateRetrieval(run: Run, qrels: Qrels, options?: { ks?: number[] }): EvalResult;
 export declare function formatReport(result: EvalResult): string;
+export interface GroundednessOptions {
+  /** Minimum fraction of a claim's content tokens that must appear in one source. Default 0.5. */
+  threshold?: number;
+  /** Uncited claims never count as supported. Default false. */
+  requireCitations?: boolean;
+  foldYa?: boolean;
+  foldTaMarbuta?: boolean;
+}
+export interface ClaimScore {
+  index: number;
+  text: string;
+  citations: string[];
+  validCitations: string[];
+  support: number;
+  bestSourceId: string | null;
+  missingNumbers: string[];
+  supported: boolean;
+}
+export interface GroundednessResult {
+  claims: number;
+  supportedClaims: number;
+  /** Fraction of supported claims; null when the answer has no claims. */
+  groundedness: number | null;
+  meanSupport: number | null;
+  /** Fraction of claims citing a real source. */
+  citationCoverage: number | null;
+  /** Fraction of citations pointing at a real source; null when none. */
+  citationPrecision: number | null;
+  threshold: number;
+  unsupported: ClaimScore[];
+  invalidCitations: string[];
+  perClaim: ClaimScore[];
+}
+export declare function scoreGroundedness(
+  answer: string,
+  sources: Doc[] | Record<string, string>,
+  options?: GroundednessOptions,
+): GroundednessResult;
+export declare function evaluateGroundedness(
+  cases: { id?: string; answer: string; sources: Doc[] | Record<string, string> }[],
+  options?: GroundednessOptions,
+): {
+  cases: number;
+  mean: Record<'groundedness' | 'meanSupport' | 'citationCoverage' | 'citationPrecision', number | null>;
+  perCase: Record<string, GroundednessResult>;
+};

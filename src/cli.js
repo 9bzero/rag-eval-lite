@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { evaluateRetrieval, buildIndex, search, chunkText, chunkStats, formatReport } from './index.js';
+import { evaluateRetrieval, buildIndex, search, chunkText, chunkStats, formatReport, scoreGroundedness, evaluateGroundedness } from './index.js';
 
 const HELP = `rag-eval-lite — local RAG retrieval evaluation (no embeddings API)
 
@@ -9,12 +9,15 @@ Usage:
   rag-eval-lite eval --docs docs.json --queries queries.json --qrels qrels.json [--k 10]
   rag-eval-lite search --docs docs.json --query "القهوة المختصة" [--k 5] [--json]
   rag-eval-lite chunk <file> [--size 200] [--overlap 40] [--unit words|chars] [--json]
+  rag-eval-lite ground --file answer.json [--threshold 0.5] [--require-citations] [--json]
 
 Formats:
   run.json      { "q1": ["docA", "docB"] }  or  { "q1": [{"id": "docA", "score": 0.9}] }
   qrels.json    { "q1": ["docA"] }          or  { "q1": {"docA": 2, "docB": 1} }  (graded)
   docs.json     [{ "id": "docA", "text": "..." }]
   queries.json  [{ "id": "q1", "text": "..." }]  or  { "q1": "..." }
+  answer.json   { "answer": "... [docA]", "sources": [{ "id": "docA", "text": "..." }] }
+                or an array of such cases (each with an optional "id")
 
 With --docs/--queries, ranking is the built-in Arabic-aware BM25 baseline.
 Exit codes: 0 ok · 2 usage or file error`;
@@ -31,6 +34,7 @@ const opts = {}; let positional = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--json') opts.json = true;
+  else if (a === '--require-citations') opts.requireCitations = true;
   else if (a.startsWith('--')) { const v = args[++i]; if (v === undefined) fail(`${a} needs a value`); opts[a.slice(2)] = v; }
   else if (!positional) positional = a;
   else fail(`Unexpected argument: ${a}`);
@@ -69,4 +73,27 @@ if (cmd === 'eval') {
   } catch (e) { fail(e.message); }
   const stats = chunkStats(chunks);
   print({ stats, chunks }, `${stats.chunks} chunks, avg ${stats.avgLength} ${opts.unit ?? 'words'}, overlap ratio ${stats.overlapRatio}, coverage ${stats.coverage}, duplicates ${stats.duplicates}`);
+} else if (cmd === 'ground') {
+  if (!opts.file) fail('ground needs --file answer.json');
+  const data = loadJson(opts.file);
+  const threshold = opts.threshold !== undefined ? Number(opts.threshold) : undefined;
+  if (threshold !== undefined && (Number.isNaN(threshold) || threshold < 0 || threshold > 1))
+    fail('--threshold must be a number between 0 and 1');
+  const options = { threshold, requireCitations: Boolean(opts.requireCitations) };
+  let result, human;
+  try {
+    if (Array.isArray(data)) {
+      result = evaluateGroundedness(data, options);
+      human = Object.entries(result.perCase)
+        .map(([id, r]) => `${id}: groundedness ${r.groundedness} (${r.supportedClaims}/${r.claims} claims), citation coverage ${r.citationCoverage}, precision ${r.citationPrecision}`)
+        .join('\n') + `\nmean groundedness: ${result.mean.groundedness}`;
+    } else {
+      result = scoreGroundedness(data.answer, data.sources, options);
+      human = `groundedness: ${result.groundedness} (${result.supportedClaims}/${result.claims} claims supported)\n` +
+        `mean support: ${result.meanSupport}\ncitation coverage: ${result.citationCoverage}\ncitation precision: ${result.citationPrecision}` +
+        (result.unsupported.length ? `\nunsupported:\n${result.unsupported.map(c => `  - ${c.text} (support ${c.support}${c.missingNumbers.length ? `, missing numbers: ${c.missingNumbers.join(', ')}` : ''})`).join('\n')}` : '') +
+        (result.invalidCitations.length ? `\ninvalid citations: ${result.invalidCitations.join(', ')}` : '');
+    }
+  } catch (e) { fail(e.message); }
+  print(result, human);
 } else fail(`Unknown command: ${cmd}\n\n${HELP}`);

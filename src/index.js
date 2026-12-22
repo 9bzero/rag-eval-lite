@@ -3,7 +3,9 @@
 //   * exact ranking metrics (precision/recall/F1/hit-rate@k, MRR, MAP, nDCG)
 //   * text chunking with overlap + chunk-set statistics
 //   * an Arabic-aware BM25 lexical baseline, so you can evaluate a pipeline
-//     end-to-end (and have an honest baseline) before paying for embeddings.
+//     end-to-end (and have an honest baseline) before paying for embeddings
+//   * citation/groundedness scoring for generated answers: are the claims
+//     (and their numbers) actually supported by the sources they cite?
 
 const round = (n, d = 4) => (n == null ? null : +n.toFixed(d));
 
@@ -212,6 +214,168 @@ export function evaluateRetrieval(run, qrels, options = {}) {
   for (const [key, v] of Object.entries(sums)) mean[key] = evaluated ? round(v / evaluated) : null;
   const missingFromRun = Object.keys(rel).filter(qid => !(qid in ranked));
   return { ks, queries: Object.keys(rel).length, evaluated, skipped, missingFromRun, duplicates, mean, perQuery };
+}
+
+
+// ---------------------------------------------------------------------------
+// Citation / groundedness scoring for generated answers.
+//
+// Deterministic and lexical, like the rest of this package: no judge model,
+// no embeddings, no network. An answer is split into claims (sentences);
+// each claim's content tokens are checked against the sources it cites
+// ([doc-id] markers), or against every source when it cites none. This
+// catches the failures lexical checks can catch — invented numbers, claims
+// with no overlap with any source, citations to documents that were never
+// retrieved, and citations that do not support the sentence carrying them.
+// It cannot catch a fluent paraphrase that reverses a source's meaning
+// while reusing its words; treat a high score as "no lexical red flags",
+// not as proof of truth.
+// ---------------------------------------------------------------------------
+
+// Stopwords in normalized form (tokenize() folds ة→ه, ى→ي, إأآ→ا first).
+const STOPWORDS = new Set([
+  'في', 'من', 'الي', 'على', 'ان', 'ما', 'لا', 'لم', 'لن', 'هو', 'هي', 'كان',
+  'كانت', 'يكون', 'هذا', 'هذه', 'ذلك', 'تلك', 'مع', 'عن', 'بعد', 'قبل', 'عند',
+  'لدي', 'بين', 'غير', 'كل', 'اي', 'ايضا', 'قد', 'لقد', 'يتم', 'تم', 'ذات',
+  'نفس', 'او', 'ثم', 'اذا', 'لكن', 'بل', 'حتي', 'لدى', 'ذو', 'ذات', 'نحو',
+  'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'is', 'are', 'was', 'were',
+  'for', 'on', 'with', 'as', 'by', 'at', 'from', 'that', 'this', 'it', 'be',
+  'has', 'have', 'had', 'not', 'but', 'its', 'their', 'they', 'than', 'then',
+]);
+
+const CITATION = /\[\^?([^\s\]]+)\]/g;
+
+function contentTokens(text, options) {
+  return tokenize(text, options).filter(t => !STOPWORDS.has(t));
+}
+
+function splitClaims(answer) {
+  // Sentences on Arabic/Latin terminators and line breaks; a trailing
+  // fragment without punctuation is still a claim.
+  return String(answer ?? '')
+    .split(/(?<=[.!؟?…])\s+|\n+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+function normalizeSources(sources) {
+  const list = Array.isArray(sources)
+    ? sources
+    : Object.entries(sources ?? {}).map(([id, text]) => ({ id, text }));
+  return list.map(s => ({ id: String(s.id), text: String(s.text ?? '') }));
+}
+
+/**
+ * Score how well a generated answer is grounded in its sources.
+ *
+ * answer:  string, optionally carrying [doc-id] citation markers.
+ * sources: [{ id, text }] or { id: text } — typically the retrieved chunks.
+ * options: { threshold = 0.5, requireCitations = false, foldYa, foldTaMarbuta }
+ *
+ * A claim is supported when at least `threshold` of its content tokens
+ * (stopwords removed, Arabic folded as in search) appear in one source —
+ * a cited source when the claim cites, any source otherwise — and every
+ * number in the claim appears in that same source. Numbers get no partial
+ * credit: "92 درجة" against a source saying 85 is unsupported however many
+ * other words match.
+ *
+ * Returns groundedness (fraction of supported claims), meanSupport,
+ * citationCoverage (claims citing a real source), citationPrecision
+ * (citations pointing at a real source; null when there are none),
+ * per-claim detail, and the unsupported claims / invalid citations to fix.
+ */
+export function scoreGroundedness(answer, sources, options = {}) {
+  const threshold = options.threshold ?? 0.5;
+  if (typeof threshold !== 'number' || threshold < 0 || threshold > 1)
+    throw new RangeError('threshold must be a number between 0 and 1');
+  const docs = normalizeSources(sources).map(d => ({
+    id: d.id,
+    tokens: new Set(contentTokens(d.text, options)),
+  }));
+  const byId = new Map(docs.map(d => [d.id, d]));
+
+  const claims = splitClaims(answer)
+    // A bare citation marker is not a claim.
+    .filter(raw => /[\p{L}\p{N}]/u.test(raw.replace(CITATION, '')))
+    .map((raw, index) => {
+      const citations = [...raw.matchAll(CITATION)].map(m => m[1]);
+      const text = raw.replace(CITATION, '').replace(/\s+/g, ' ').replace(/\s+([.!؟?…])/g, '$1').trim();
+      const tokens = [...new Set(contentTokens(text, options))];
+      const numbers = tokens.filter(t => /^\p{N}+$/u.test(t));
+      const validCitations = citations.filter(id => byId.has(id));
+      // Cited claims are judged against what they cite — citing doc A for a
+      // fact that only doc B states is a citation error, not support.
+      const pool = validCitations.length ? validCitations.map(id => byId.get(id)) : docs;
+      let best = null;
+      for (const doc of pool) {
+        const matched = tokens.filter(t => doc.tokens.has(t));
+        const missingNumbers = numbers.filter(n => !doc.tokens.has(n));
+        const support = tokens.length ? matched.length / tokens.length : 0;
+        if (!best || support > best.support ||
+            (support === best.support && missingNumbers.length < best.missingNumbers.length)) {
+          best = { sourceId: doc.id, support, missingNumbers };
+        }
+      }
+      const supported = Boolean(best) && tokens.length > 0 &&
+        best.support >= threshold && best.missingNumbers.length === 0 &&
+        (!options.requireCitations || validCitations.length > 0);
+      return {
+        index,
+        text,
+        citations,
+        validCitations,
+        support: round(best?.support ?? 0),
+        bestSourceId: best?.sourceId ?? null,
+        missingNumbers: best?.missingNumbers ?? numbers,
+        supported,
+      };
+    });
+
+  const totalCitations = claims.reduce((n, c) => n + c.citations.length, 0);
+  const validCitations = claims.reduce((n, c) => n + c.validCitations.length, 0);
+  const citedClaims = claims.filter(c => c.validCitations.length > 0).length;
+  const supportedClaims = claims.filter(c => c.supported).length;
+  return {
+    claims: claims.length,
+    supportedClaims,
+    groundedness: claims.length ? round(supportedClaims / claims.length) : null,
+    meanSupport: claims.length
+      ? round(claims.reduce((n, c) => n + c.support, 0) / claims.length) : null,
+    citationCoverage: claims.length ? round(citedClaims / claims.length) : null,
+    citationPrecision: totalCitations ? round(validCitations / totalCitations) : null,
+    threshold,
+    unsupported: claims.filter(c => !c.supported),
+    invalidCitations: [...new Set(
+      claims.flatMap(c => c.citations.filter(id => !byId.has(id))))],
+    perClaim: claims,
+  };
+}
+
+/**
+ * Batch form: cases = [{ id?, answer, sources }]. Returns the mean
+ * groundedness / citationCoverage / citationPrecision over cases that have
+ * claims (precision over cases that cite at all), plus per-case results.
+ */
+export function evaluateGroundedness(cases, options = {}) {
+  if (!Array.isArray(cases)) throw new TypeError('evaluateGroundedness: cases must be an array');
+  const perCase = {};
+  cases.forEach((c, i) => {
+    perCase[String(c.id ?? i)] = scoreGroundedness(c.answer, c.sources, options);
+  });
+  const meanOf = (key) => {
+    const values = Object.values(perCase).map(r => r[key]).filter(v => v !== null);
+    return values.length ? round(values.reduce((a, b) => a + b, 0) / values.length) : null;
+  };
+  return {
+    cases: cases.length,
+    mean: {
+      groundedness: meanOf('groundedness'),
+      meanSupport: meanOf('meanSupport'),
+      citationCoverage: meanOf('citationCoverage'),
+      citationPrecision: meanOf('citationPrecision'),
+    },
+    perCase,
+  };
 }
 
 export function formatReport(result) {
