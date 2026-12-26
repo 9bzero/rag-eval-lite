@@ -1,41 +1,48 @@
-# rag-eval-lite
+# Did retrieval actually get better — or did it just feel better?
 
 [![CI](https://github.com/9bzero/rag-eval-lite/actions/workflows/ci.yml/badge.svg)](https://github.com/9bzero/rag-eval-lite/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/9bzero/rag-eval-lite)](https://github.com/9bzero/rag-eval-lite/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](package.json)
 
+**Measure a RAG pipeline locally, with numbers you can reproduce.**
+`rag-eval-lite` scores retrieval (precision/recall/F1/hit-rate@k, MRR, MAP,
+graded nDCG), diffs two runs query-by-query so a chunking or embedding
+change has to prove itself, gates CI on metric floors, and checks whether
+generated answers actually stick to the sources they cite. An Arabic-aware
+BM25 baseline is built in, so you know the lexical bar your embeddings
+must beat before paying for an API.
 
-Evaluate RAG retrieval **locally**: exact ranking metrics, chunk-overlap
-statistics, citation/groundedness scoring for generated answers, and an
-Arabic-aware BM25 baseline — so you can measure a
-pipeline end-to-end (and know the lexical baseline your embeddings must
-beat) before paying for an embeddings API.
+- **No judge model, no API key, no network:** zero dependencies, Node ≥ 18.
+- **Arabic-aware:** diacritics/tatweel stripped, إأآ→ا, ى→ي, ة→ه, digits folded.
+- **Regression-first:** `diff` names the queries that got worse; `--fail-under` fails CI.
+- **Honest groundedness:** lexical claim/citation checks, invented numbers caught — not a truth oracle.
 
-Zero dependencies, Node ≥ 18, **no API key and no network**. Bring your own
-run/qrels from any retriever, or use the built-in BM25 over your docs.
+**[Try it in your browser](https://9bzero.github.io/rag-eval-lite/)** — BM25 search and groundedness over sample Arabic docs, nothing uploaded.
+
+## 10-second demo
 
 ```bash
-node src/cli.js eval --run examples/run.json --qrels examples/qrels.json
-node src/cli.js eval --docs examples/docs.json --queries examples/queries.json \
-                     --qrels examples/qrels.json --ks 1,3   # BM25 baseline
-node src/cli.js ground --file examples/answer.json          # groundedness
+git clone https://github.com/9bzero/rag-eval-lite.git && cd rag-eval-lite
+node src/cli.js eval --run examples/run.json --qrels examples/qrels.json --ks 1,3
+node src/cli.js ground --file examples/answer.json
+node src/cli.js benchmark
 ```
 
-```text
-3 queries evaluated, 0 skipped (no relevant docs).
-mrr: 0.8333
-map: 0.8333
-precision@1: 0.6667
-recall@1: 0.5
-f1@1: 0.5556
-hitRate@1: 0.6667
-ndcg@1: 0.6667
-precision@3: 0.4444
-recall@3: 1
-…
-ndcg@3: 0.877
-```
+Requires Node.js 18+. Not on the npm registry yet; clone-and-run is the
+supported install path.
 
-(These numbers are from the files in [`examples/`](examples/) and are
-asserted, hand-computed, in the test suite.)
+## Evidence, not adjectives
+
+| Check | Published result |
+| --- | ---: |
+| Benchmark corpus | 24 docs / 24 judged queries (12 Arabic, 12 English) |
+| BM25 baseline MRR / nDCG@3 | 1.000 / 0.9566 |
+| BM25 recall@3 | 0.875 (grade-1 relatives share no terms — the lexical ceiling, on purpose) |
+| Groundedness labels exact | 6 / 6 |
+| Tests | 20 passing |
+
+Reproduce it: `node src/cli.js benchmark`. The corpus is synthetic and
+published in [`benchmark/`](benchmark/), so treat this as regression
+evidence, not a claim about your corpus. Where the big frameworks are
+still stronger: [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
 ## Metrics
 
@@ -132,9 +139,13 @@ rag-eval-lite eval --docs docs.json --queries queries.json --qrels qrels.json [-
 rag-eval-lite search --docs docs.json --query "القهوة المختصة" [--k 5] [--json]
 rag-eval-lite chunk <file> [--size 200] [--overlap 40] [--unit words|chars] [--json]
 rag-eval-lite ground --file answer.json [--threshold 0.5] [--require-citations] [--json]
+rag-eval-lite diff --baseline run.json --candidate run.json --qrels qrels.json [--metric ndcg@10] [--json]
+rag-eval-lite benchmark [--json]
 ```
 
-Exit codes: **0** ok · **2** usage/file error.
+`eval` also accepts `--fail-under metric=value[,…]` (e.g. `ndcg@3=0.8,mrr=0.7`).
+
+Exit codes: **0** ok · **1** gate missed / regression found · **2** usage/file error.
 
 ## Library
 
@@ -146,7 +157,8 @@ const run = Object.fromEntries(queries.map(q => [q.id, search(index, q.text, { k
 const { mean } = evaluateRetrieval(run, qrels, { ks: [1, 3, 5, 10] });
 ```
 
-`normalizeArabic`, `tokenize`, `evaluateGroundedness` and `formatReport`
+`normalizeArabic`, `tokenize`, `evaluateGroundedness`, `compareRuns`,
+`parseGate`, `checkGate` and `formatReport`
 are also exported, with TypeScript declarations included.
 
 ## Honest limits
@@ -159,13 +171,52 @@ are also exported, with TypeScript declarations included.
 - Groundedness is lexical token overlap, not entailment: no stemming, so
   «حرارة» does not match «حرارته», and meaning-reversing paraphrases pass.
   Tune `threshold` on your own labelled answers before gating on it.
+- No semantic relevance, answer relevancy, synthetic data generation or tracing.
 - Chunking is word/character based with sentence backoff — no semantic or
   structure-aware (headings/tables) splitting.
+
+
+## Regression diff and CI gates
+
+```bash
+# Did the new chunking help? Exit 1 if any query regressed.
+node src/cli.js diff --baseline old-run.json --candidate new-run.json --qrels qrels.json
+# Fail CI when a metric drops under its floor.
+node src/cli.js eval --run run.json --qrels qrels.json --fail-under ndcg@3=0.8,mrr=0.7
+```
+
+`compareRuns(baseline, candidate, qrels)` returns both evaluations, mean
+deltas, and the regressed/improved queries on the chosen metric
+(default nDCG at the largest k, tolerance 0.01).
+
+## FAQ
+
+**Is this a Ragas/DeepEval replacement?** No. Those bring LLM judges,
+synthetic test generation and broad metric libraries. This is the
+deterministic, zero-dependency layer underneath: exact ranking maths,
+an Arabic BM25 baseline, run diffs and lexical groundedness that run
+anywhere Node runs, with no key and no bill. See
+[`docs/COMPARISON.md`](docs/COMPARISON.md).
+
+**Does a high groundedness score mean the answer is true?** No. It means
+the claims lexically overlap the cited sources and their numbers match.
+A fluent paraphrase that reverses a source while reusing its words can
+still pass — that needs a judge or a human.
+
+**Why BM25?** Because it is the honest baseline. If an embedding
+retriever cannot beat Arabic-aware BM25 on your own qrels, embeddings
+are not your bottleneck yet.
+
+**What do I need to bring?** A run (`{qid: [docId]}`) and qrels
+(`{qid: [docId]}` or graded `{qid: {docId: grade}}`) from any retriever,
+or just docs + queries to use the built-in baseline.
+
 
 ## Development
 
 ```bash
-node --test
+npm test
+node src/cli.js benchmark
 ```
 
 ## License
@@ -183,6 +234,3 @@ Part of a small local-first toolkit for Arabic AI workflows:
 - [env-check](https://github.com/9bzero/env-check) — validate environment and LLM configuration safely.
 
 
-## Try it in your browser
-
-Open the [live playground](https://9bzero.github.io/rag-eval-lite/) — the same library code runs locally in your browser, with no API key and no data sent anywhere.

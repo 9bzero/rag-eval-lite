@@ -386,3 +386,61 @@ export function formatReport(result) {
   if (dup.length) lines.push(`warning: duplicate doc ids removed: ${dup.map(([q, n]) => `${q}×${n}`).join(', ')}`);
   return lines.join('\n');
 }
+
+/**
+ * Compare two retrieval runs against the same qrels — the regression gate
+ * for a chunking / embedding / reranker change. Returns both evaluations,
+ * mean deltas, and the queries that moved on `metric` (default: nDCG at
+ * the largest k) by more than `tolerance` (default 0.01).
+ */
+export function compareRuns(baselineRun, candidateRun, qrels, options = {}) {
+  const ks = options.ks ?? [1, 3, 5, 10];
+  const tolerance = options.tolerance ?? 0.01;
+  if (typeof tolerance !== 'number' || tolerance < 0)
+    throw new RangeError('tolerance must be a non-negative number');
+  const baseline = evaluateRetrieval(baselineRun, qrels, { ks });
+  const candidate = evaluateRetrieval(candidateRun, qrels, { ks });
+  const metric = options.metric ?? `ndcg@${Math.max(...baseline.ks)}`;
+  if (!(metric in baseline.mean)) throw new RangeError(`unknown metric: ${metric}`);
+  const delta = {};
+  for (const key of Object.keys(baseline.mean))
+    delta[key] = baseline.mean[key] == null || candidate.mean[key] == null
+      ? null : round(candidate.mean[key] - baseline.mean[key]);
+  const regressions = [], improvements = [];
+  for (const qid of Object.keys(baseline.perQuery)) {
+    const b = baseline.perQuery[qid], c = candidate.perQuery[qid];
+    if (b.skipped || c.skipped) continue;
+    const d = round((c[metric] ?? 0) - (b[metric] ?? 0));
+    const row = { qid, metric, baseline: b[metric] ?? 0, candidate: c[metric] ?? 0, delta: d };
+    if (d < -tolerance) regressions.push(row);
+    else if (d > tolerance) improvements.push(row);
+  }
+  regressions.sort((a, b) => a.delta - b.delta);
+  improvements.sort((a, b) => b.delta - a.delta);
+  return {
+    metric, tolerance, baseline, candidate, delta,
+    regressions, improvements,
+    regressedQueries: regressions.length, improvedQueries: improvements.length,
+    verdict: regressions.length ? 'regression' : 'pass',
+  };
+}
+
+/** Parse "ndcg@3=0.8,mrr=0.7" gate specs. Returns [{metric, min}]. */
+export function parseGate(spec) {
+  return String(spec ?? '').split(',').map(s => s.trim()).filter(Boolean).map(part => {
+    const m = part.match(/^([a-zA-Z]+(?:@\d+)?)=([\d.]+)$/);
+    if (!m) throw new RangeError(`bad gate "${part}" — expected metric=value, e.g. ndcg@3=0.8`);
+    const min = Number(m[2]);
+    if (!(min >= 0 && min <= 1)) throw new RangeError(`gate value for ${m[1]} must be between 0 and 1`);
+    return { metric: m[1], min };
+  });
+}
+
+/** Check mean metrics against a gate. Returns [{metric,min,actual,pass}]. */
+export function checkGate(mean, gate) {
+  return gate.map(({ metric, min }) => {
+    if (!(metric in (mean ?? {}))) throw new RangeError(`unknown metric: ${metric}`);
+    const actual = mean[metric];
+    return { metric, min, actual, pass: actual != null && actual >= min };
+  });
+}

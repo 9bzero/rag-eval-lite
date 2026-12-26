@@ -1,0 +1,351 @@
+{
+  "description": "Synthetic published corpus: 24 docs (12 Arabic, 12 English), one judged query per doc, plus labeled grounded/ungrounded answer claims. Synthetic regression evidence, not a claim about real corpora.",
+  "docs": [
+    {
+      "id": "coffee-ar",
+      "text": "تحضر القهوة المختصة بماء حرارته 92 درجة وتطحن الحبوب قبل التحضير مباشرة"
+    },
+    {
+      "id": "riyadh-ar",
+      "text": "الرياض عاصمة السعودية وأكبر مدنها وتقع في منطقة نجد"
+    },
+    {
+      "id": "taif-ar",
+      "text": "الطائف مدينة جبلية مشهورة بالورد الطائفي والعنب والرمان"
+    },
+    {
+      "id": "dates-ar",
+      "text": "يعد تمر السكري من أشهر أنواع التمور في القصيم ويتميز بحلاوته"
+    },
+    {
+      "id": "falcon-ar",
+      "text": "الصقر الحر طائر جارح يستخدم في الصقارة ويتميز بسرعته العالية"
+    },
+    {
+      "id": "sea-ar",
+      "text": "البحر الأحمر يفصل بين شبه جزيرة العرب وقارة أفريقيا"
+    },
+    {
+      "id": "rain-ar",
+      "text": "تهطل الأمطار الموسمية على جبال عسير في فصل الصيف"
+    },
+    {
+      "id": "camel-ar",
+      "text": "الجمل يتحمل العطش أياما طويلة ويخزن الدهون في سنامه"
+    },
+    {
+      "id": "oud-ar",
+      "text": "العود الطبيعي يستخرج من أشجار العود ويستخدم في البخور والعطور"
+    },
+    {
+      "id": "honey-ar",
+      "text": "عسل السدر ينتج من أزهار شجرة السدر ويعرف بقيمته الغذائية"
+    },
+    {
+      "id": "metro-ar",
+      "text": "مترو الرياض شبكة قطارات حديثة تربط أحياء العاصمة بستة مسارات"
+    },
+    {
+      "id": "oasis-ar",
+      "text": "واحة الأحساء من أكبر الواحات الزراعية وتشتهر بالنخيل والعيون"
+    },
+    {
+      "id": "bm25-en",
+      "text": "BM25 ranks documents by term frequency saturation and document length normalization"
+    },
+    {
+      "id": "ndcg-en",
+      "text": "nDCG rewards graded relevance with a logarithmic rank discount"
+    },
+    {
+      "id": "chunk-en",
+      "text": "Overlapping chunks keep context across boundaries but duplicate tokens in the index"
+    },
+    {
+      "id": "vector-en",
+      "text": "Embedding models map text to dense vectors so similar meanings sit close together"
+    },
+    {
+      "id": "rerank-en",
+      "text": "A cross encoder reranker rescores the top candidates with full query document attention"
+    },
+    {
+      "id": "cache-en",
+      "text": "Response caching stores answers for repeated queries to cut latency and cost"
+    },
+    {
+      "id": "token-en",
+      "text": "Tokenizers split text into subword units before a language model reads it"
+    },
+    {
+      "id": "eval-en",
+      "text": "Golden datasets pair questions with judged relevant passages for offline evaluation"
+    },
+    {
+      "id": "drift-en",
+      "text": "Data drift means production queries slowly stop matching the evaluation set"
+    },
+    {
+      "id": "hybrid-en",
+      "text": "Hybrid search blends keyword scores with vector similarity using reciprocal rank fusion"
+    },
+    {
+      "id": "latency-en",
+      "text": "Tail latency at the ninety fifth percentile matters more than the average for users"
+    },
+    {
+      "id": "guard-en",
+      "text": "Citation checks verify that each generated claim points at a retrieved source"
+    }
+  ],
+  "queries": [
+    {
+      "id": "q-coffee-ar",
+      "text": "حرارة ماء تحضير القهوة المختصة"
+    },
+    {
+      "id": "q-riyadh-ar",
+      "text": "ما عاصمة السعودية وأكبر مدنها"
+    },
+    {
+      "id": "q-taif-ar",
+      "text": "بماذا تشتهر مدينة الطائف الجبلية"
+    },
+    {
+      "id": "q-dates-ar",
+      "text": "أشهر تمر في القصيم السكري"
+    },
+    {
+      "id": "q-falcon-ar",
+      "text": "طائر الصقارة السريع الصقر الحر"
+    },
+    {
+      "id": "q-sea-ar",
+      "text": "بحر يفصل جزيرة العرب عن أفريقيا"
+    },
+    {
+      "id": "q-rain-ar",
+      "text": "أمطار جبال عسير الصيفية"
+    },
+    {
+      "id": "q-camel-ar",
+      "text": "حيوان يتحمل العطش ويخزن الدهون في السنام"
+    },
+    {
+      "id": "q-oud-ar",
+      "text": "من أين يستخرج العود للبخور"
+    },
+    {
+      "id": "q-honey-ar",
+      "text": "عسل من أزهار السدر"
+    },
+    {
+      "id": "q-metro-ar",
+      "text": "مسارات مترو الرياض الستة"
+    },
+    {
+      "id": "q-oasis-ar",
+      "text": "واحة النخيل والعيون الأحساء"
+    },
+    {
+      "id": "q-bm25-en",
+      "text": "term frequency saturation length normalization ranking"
+    },
+    {
+      "id": "q-ndcg-en",
+      "text": "graded relevance logarithmic discount metric"
+    },
+    {
+      "id": "q-chunk-en",
+      "text": "overlap chunks duplicate tokens boundaries"
+    },
+    {
+      "id": "q-vector-en",
+      "text": "dense vectors similar meanings embeddings"
+    },
+    {
+      "id": "q-rerank-en",
+      "text": "cross encoder rescore top candidates"
+    },
+    {
+      "id": "q-cache-en",
+      "text": "caching repeated queries latency cost"
+    },
+    {
+      "id": "q-token-en",
+      "text": "subword units tokenizer language model"
+    },
+    {
+      "id": "q-eval-en",
+      "text": "golden dataset judged passages evaluation"
+    },
+    {
+      "id": "q-drift-en",
+      "text": "production queries drift evaluation set"
+    },
+    {
+      "id": "q-hybrid-en",
+      "text": "hybrid keyword vector reciprocal rank fusion"
+    },
+    {
+      "id": "q-latency-en",
+      "text": "ninety fifth percentile tail latency"
+    },
+    {
+      "id": "q-guard-en",
+      "text": "verify claim citation retrieved source"
+    }
+  ],
+  "qrels": {
+    "q-coffee-ar": {
+      "coffee-ar": 2,
+      "honey-ar": 1
+    },
+    "q-riyadh-ar": {
+      "riyadh-ar": 2,
+      "metro-ar": 1
+    },
+    "q-taif-ar": {
+      "taif-ar": 2,
+      "rain-ar": 1
+    },
+    "q-dates-ar": {
+      "dates-ar": 2
+    },
+    "q-falcon-ar": {
+      "falcon-ar": 2
+    },
+    "q-sea-ar": {
+      "sea-ar": 2
+    },
+    "q-rain-ar": {
+      "rain-ar": 2
+    },
+    "q-camel-ar": {
+      "camel-ar": 2
+    },
+    "q-oud-ar": {
+      "oud-ar": 2
+    },
+    "q-honey-ar": {
+      "honey-ar": 2
+    },
+    "q-metro-ar": {
+      "metro-ar": 2
+    },
+    "q-oasis-ar": {
+      "oasis-ar": 2
+    },
+    "q-bm25-en": {
+      "bm25-en": 2,
+      "hybrid-en": 1
+    },
+    "q-ndcg-en": {
+      "ndcg-en": 2,
+      "eval-en": 1
+    },
+    "q-chunk-en": {
+      "chunk-en": 2
+    },
+    "q-vector-en": {
+      "vector-en": 2,
+      "hybrid-en": 1
+    },
+    "q-rerank-en": {
+      "rerank-en": 2
+    },
+    "q-cache-en": {
+      "cache-en": 2
+    },
+    "q-token-en": {
+      "token-en": 2
+    },
+    "q-eval-en": {
+      "eval-en": 2
+    },
+    "q-drift-en": {
+      "drift-en": 2
+    },
+    "q-hybrid-en": {
+      "hybrid-en": 2
+    },
+    "q-latency-en": {
+      "latency-en": 2
+    },
+    "q-guard-en": {
+      "guard-en": 2
+    }
+  },
+  "groundedCases": [
+    {
+      "id": "g1",
+      "answer": "تحضر القهوة المختصة بماء حرارته 92 درجة [coffee-ar].",
+      "sources": [
+        {
+          "id": "coffee-ar",
+          "text": "تحضر القهوة المختصة بماء حرارته 92 درجة وتطحن الحبوب قبل التحضير مباشرة"
+        }
+      ],
+      "expectedGroundedness": 1
+    },
+    {
+      "id": "g2",
+      "answer": "تحضر القهوة المختصة بماء حرارته 85 درجة [coffee-ar].",
+      "sources": [
+        {
+          "id": "coffee-ar",
+          "text": "تحضر القهوة المختصة بماء حرارته 92 درجة وتطحن الحبوب قبل التحضير مباشرة"
+        }
+      ],
+      "expectedGroundedness": 0
+    },
+    {
+      "id": "g3",
+      "answer": "الرياض عاصمة السعودية [riyadh-ar]. الطائف مدينة ساحلية على البحر [taif-ar].",
+      "sources": [
+        {
+          "id": "riyadh-ar",
+          "text": "الرياض عاصمة السعودية وأكبر مدنها وتقع في منطقة نجد"
+        },
+        {
+          "id": "taif-ar",
+          "text": "الطائف مدينة جبلية مشهورة بالورد الطائفي والعنب والرمان"
+        }
+      ],
+      "expectedGroundedness": 0.5
+    },
+    {
+      "id": "g4",
+      "answer": "BM25 uses term frequency saturation [bm25-en]. It also reads minds [bm25-en].",
+      "sources": [
+        {
+          "id": "bm25-en",
+          "text": "BM25 ranks documents by term frequency saturation and document length normalization"
+        }
+      ],
+      "expectedGroundedness": 0.5
+    },
+    {
+      "id": "g5",
+      "answer": "العود يستخدم في البخور والعطور [oud-ar].",
+      "sources": [
+        {
+          "id": "oud-ar",
+          "text": "العود الطبيعي يستخرج من أشجار العود ويستخدم في البخور والعطور"
+        }
+      ],
+      "expectedGroundedness": 1
+    },
+    {
+      "id": "g6",
+      "answer": "مترو الرياض يعمل تحت البحر بعمق 400 متر [metro-ar].",
+      "sources": [
+        {
+          "id": "metro-ar",
+          "text": "مترو الرياض شبكة قطارات حديثة تربط أحياء العاصمة بستة مسارات"
+        }
+      ],
+      "expectedGroundedness": 0
+    }
+  ]
+}

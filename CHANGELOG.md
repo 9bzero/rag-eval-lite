@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0] - 2026-12-26
+
+### Added
+- `compareRuns()` + CLI `diff`: per-query regression/improvement diff
+  between two runs, exit 1 on regression.
+- CI gates: `eval --fail-under metric=value[,…]`, `parseGate`/`checkGate`.
+- Published synthetic benchmark corpus (`benchmark/`, 24 docs/queries,
+  Arabic + English) with `benchmark` CLI command and recorded metrics.
+- README first-screen rewrite, FAQ, honest limits, `docs/COMPARISON.md`.
+
+
 ## 0.1.0
 
 - Initial release: `evaluateRetrieval`, `chunkText`, `chunkStats`, Arabic-aware `buildIndex`/`search` (BM25) and a CI-friendly CLI.

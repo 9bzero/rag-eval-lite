@@ -66,3 +66,15 @@ export declare function evaluateGroundedness(
   mean: Record<'groundedness' | 'meanSupport' | 'citationCoverage' | 'citationPrecision', number | null>;
   perCase: Record<string, GroundednessResult>;
 };
+export interface CompareResult {
+  metric: string; tolerance: number;
+  baseline: EvalResult; candidate: EvalResult;
+  delta: Record<string, number | null>;
+  regressions: { qid: string; metric: string; baseline: number; candidate: number; delta: number }[];
+  improvements: { qid: string; metric: string; baseline: number; candidate: number; delta: number }[];
+  regressedQueries: number; improvedQueries: number;
+  verdict: 'pass' | 'regression';
+}
+export declare function compareRuns(baselineRun: Run, candidateRun: Run, qrels: Qrels, options?: { ks?: number[]; metric?: string; tolerance?: number }): CompareResult;
+export declare function parseGate(spec: string): { metric: string; min: number }[];
+export declare function checkGate(mean: Record<string, number | null>, gate: { metric: string; min: number }[]): { metric: string; min: number; actual: number | null; pass: boolean }[];

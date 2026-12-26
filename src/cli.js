@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { evaluateRetrieval, buildIndex, search, chunkText, chunkStats, formatReport, scoreGroundedness, evaluateGroundedness } from './index.js';
+import { evaluateRetrieval, buildIndex, search, chunkText, chunkStats, formatReport, scoreGroundedness, evaluateGroundedness, compareRuns, parseGate, checkGate } from './index.js';
 
 const HELP = `rag-eval-lite — local RAG retrieval evaluation (no embeddings API)
 
@@ -10,6 +10,11 @@ Usage:
   rag-eval-lite search --docs docs.json --query "القهوة المختصة" [--k 5] [--json]
   rag-eval-lite chunk <file> [--size 200] [--overlap 40] [--unit words|chars] [--json]
   rag-eval-lite ground --file answer.json [--threshold 0.5] [--require-citations] [--json]
+  rag-eval-lite diff --baseline run.json --candidate run.json --qrels qrels.json [--metric ndcg@10] [--tolerance 0.01] [--json]
+  rag-eval-lite benchmark [--json]   published synthetic corpus in benchmark/
+
+Gates (exit 1 when missed): eval/ground accept --fail-under metric=value[,…]
+  e.g. --fail-under ndcg@3=0.8,mrr=0.7   diff exits 1 on any regression.
 
 Formats:
   run.json      { "q1": ["docA", "docB"] }  or  { "q1": [{"id": "docA", "score": 0.9}] }
@@ -20,7 +25,7 @@ Formats:
                 or an array of such cases (each with an optional "id")
 
 With --docs/--queries, ranking is the built-in Arabic-aware BM25 baseline.
-Exit codes: 0 ok · 2 usage or file error`;
+Exit codes: 0 ok · 1 gate/regression missed · 2 usage or file error`;
 
 function fail(msg) { console.error(msg); process.exit(2); }
 function loadJson(p) {
@@ -56,6 +61,12 @@ if (cmd === 'eval') {
   if (ks && ks.some(k => !Number.isInteger(k) || k < 1)) fail('--ks needs positive integers, e.g. 1,3,5');
   const result = evaluateRetrieval(run, qrels, { ks });
   print(result, formatReport(result));
+  if (opts['fail-under']) {
+    let gate; try { gate = checkGate(result.mean, parseGate(opts['fail-under'])); }
+    catch (e) { fail(e.message); }
+    for (const g of gate) console.error(`gate ${g.metric}: ${g.actual} ${g.pass ? '>=' : '<'} ${g.min} ${g.pass ? 'pass' : 'FAIL'}`);
+    if (gate.some(g => !g.pass)) process.exit(1);
+  }
 } else if (cmd === 'search') {
   if (!opts.docs || !opts.query) fail('search needs --docs and --query');
   const results = search(buildIndex(loadJson(opts.docs)), opts.query, { k: Number(opts.k ?? 5) });
@@ -96,4 +107,28 @@ if (cmd === 'eval') {
     }
   } catch (e) { fail(e.message); }
   print(result, human);
+} else if (cmd === 'diff') {
+  if (!opts.baseline || !opts.candidate || !opts.qrels) fail('diff needs --baseline, --candidate and --qrels');
+  const ks = opts.ks ? opts.ks.split(',').map(Number) : undefined;
+  let result;
+  try {
+    result = compareRuns(loadJson(opts.baseline), loadJson(opts.candidate), loadJson(opts.qrels),
+      { ks, metric: opts.metric, tolerance: opts.tolerance !== undefined ? Number(opts.tolerance) : undefined });
+  } catch (e) { fail(e.message); }
+  const human = [
+    `metric: ${result.metric} (tolerance ${result.tolerance})`,
+    ...Object.entries(result.delta).map(([k, v]) => `${k}: ${result.baseline.mean[k]} -> ${result.candidate.mean[k]} (${v >= 0 ? '+' : ''}${v})`),
+    `regressed queries: ${result.regressedQueries}, improved: ${result.improvedQueries}`,
+    ...result.regressions.map(r => `  regression ${r.qid}: ${r.baseline} -> ${r.candidate} (${r.delta})`),
+    `verdict: ${result.verdict}`,
+  ].join('\n');
+  print(result, human);
+  if (result.verdict === 'regression') process.exit(1);
+} else if (cmd === 'benchmark') {
+  const { runBenchmark } = await import('../benchmark/run.mjs');
+  const cases = loadJson(new URL('../benchmark/cases.json', import.meta.url).pathname);
+  const r = runBenchmark(cases);
+  print(r, [`${r.docs} docs, ${r.queries} queries (synthetic published corpus)`,
+    ...Object.entries(r.mean).map(([k, v]) => `${k}: ${v}`),
+    `groundedness labels exact: ${r.groundedExact}/${r.groundedCases}`].join('\n'));
 } else fail(`Unknown command: ${cmd}\n\n${HELP}`);
