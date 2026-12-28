@@ -1,7 +1,7 @@
 {
   "name": "rag-eval-lite",
   "version": "0.2.0",
-  "description": "Did retrieval actually get better? Local RAG evaluation: exact ranking metrics, run-vs-run regression diffs, CI gates, citation/groundedness scoring, and an Arabic-aware BM25 baseline. No judge model, no API key, no network.",
+  "description": "Local RAG evaluation: exact ranking metrics, run-vs-run regression diffs, CI gates, citation/groundedness scoring, and an Arabic-aware BM25 baseline. No judge model, no API key, no network.",
   "type": "module",
   "main": "./src/index.js",
   "types": "./src/index.d.ts",

@@ -1,23 +1,23 @@
-# Did retrieval actually get better — or did it just feel better?
+# rag-eval-lite
 
 [![CI](https://github.com/9bzero/rag-eval-lite/actions/workflows/ci.yml/badge.svg)](https://github.com/9bzero/rag-eval-lite/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/9bzero/rag-eval-lite)](https://github.com/9bzero/rag-eval-lite/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](package.json)
 
-**Measure a RAG pipeline locally, with numbers you can reproduce.**
+**Measure a RAG pipeline locally.**
 `rag-eval-lite` scores retrieval (precision/recall/F1/hit-rate@k, MRR, MAP,
 graded nDCG), diffs two runs query-by-query so a chunking or embedding
-change has to prove itself, gates CI on metric floors, and checks whether
+change can be compared query by query, gates CI on metric floors, and checks whether
 generated answers actually stick to the sources they cite. An Arabic-aware
 BM25 baseline is built in, so you know the lexical bar your embeddings
-must beat before paying for an API.
+gives a lexical baseline to compare embeddings against.
 
 - **No judge model, no API key, no network:** zero dependencies, Node ≥ 18.
 - **Arabic-aware:** diacritics/tatweel stripped, إأآ→ا, ى→ي, ة→ه, digits folded.
 - **Regression-first:** `diff` names the queries that got worse; `--fail-under` fails CI.
-- **Honest groundedness:** lexical claim/citation checks, invented numbers caught — not a truth oracle.
+- **Groundedness:** lexical claim/citation checks, invented numbers caught — not a truth oracle.
 
 **[Try it in your browser](https://9bzero.github.io/rag-eval-lite/)** — BM25 search and groundedness over sample Arabic docs, nothing uploaded.
 
-## 10-second demo
+## Try it
 
 ```bash
 git clone https://github.com/9bzero/rag-eval-lite.git && cd rag-eval-lite
@@ -29,7 +29,7 @@ node src/cli.js benchmark
 Requires Node.js 18+. Not on the npm registry yet; clone-and-run is the
 supported install path.
 
-## Evidence, not adjectives
+## Benchmark
 
 | Check | Published result |
 | --- | ---: |
@@ -161,7 +161,7 @@ const { mean } = evaluateRetrieval(run, qrels, { ks: [1, 3, 5, 10] });
 `parseGate`, `checkGate` and `formatReport`
 are also exported, with TypeScript declarations included.
 
-## Honest limits
+## Limitations
 
 - Metrics are exact **given your qrels**; they say nothing about whether
   the qrels are complete or unbiased. Unjudged documents count as
@@ -225,11 +225,8 @@ MIT
 
 ## Related tools
 
-Part of a small local-first toolkit for Arabic AI workflows:
-
 - [arabic-prompt-check](https://github.com/9bzero/arabic-prompt-check) — lint Arabic prompts before they reach a model.
 - [ai-output-validator](https://github.com/9bzero/ai-output-validator) — validate structured model output and flag leaks.
-- [rag-eval-lite](https://github.com/9bzero/rag-eval-lite) — measure retrieval quality locally.
 - [rtl-check](https://github.com/9bzero/rtl-check) — catch Arabic/BiDi and RTL CSS problems.
 - [env-check](https://github.com/9bzero/env-check) — validate environment and LLM configuration safely.
 
